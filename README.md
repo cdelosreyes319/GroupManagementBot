@@ -93,6 +93,16 @@ their Empire Français rank. If a member is not in the Corps, the sync is skippe
 officer running it, so no one can self-promote or self-demote. (Alternate
 accounts are outside what the bot can detect and must be handled through vetting.)
 
+**Officers can only rank below themselves.** `/rank` checks the officer's own
+Roblox rank in the group being changed (read live from Roblox, so a demotion
+takes effect at once). The new rank must be strictly below the officer's rank, and
+the member being ranked must currently be strictly below it too — an Adjudant can
+make someone Sergent Major but not Adjudant or Maréchal, and cannot touch a
+Capitaine. This applies to Discord Administrators as well. The officer must be
+linked in Bloxlink and be a member of that group, or `/rank` refuses. The Corps
+sync from an allowed Empire Français change still runs as usual. Every refused
+attempt writes one `[rank] … refused …` line to the console.
+
 ### Discord rank role
 
 An Empire Français rank change also updates the member's **Discord** rank role:

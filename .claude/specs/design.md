@@ -37,7 +37,7 @@ src/
 │  ├─ acceptuser.ts               # /accept
 │  ├─ whois.ts                    # /whois
 │  ├─ robloxinfo.ts               # "Roblox Info" user context menu
-│  ├─ rankuser.ts                 # /rank (Corps sync + Discord rank-role sync + self-rank block)
+│  ├─ rankuser.ts                 # /rank (officer ceiling + Corps sync + Discord rank-role sync + self-rank block)
 │  ├─ eventdm.ts                  # /eventdm (validates, stores draft, opens modal)
 │  ├─ eventdmexclusions.ts        # /eventdm-exclusions
 │  ├─ userinfo.ts                 # /userinfo (single-embed grid card)
@@ -252,8 +252,14 @@ accepting only registry commands with `access === "configurable"`.
 flowchart TD
   A[/rank user group rank sync-corps/] --> S{target is the runner?}
   S -- yes --> R0[refuse: no self-rank]
-  S -- no --> B[find Roblox account]
-  B --> C{in group, rank allowed, bot rank higher?}
+  S -- no --> O[find officer's Roblox account]
+  O -- not linked / error --> R2[refuse: fail closed]
+  O --> B[find target's Roblox account]
+  B --> T{target in group?}
+  T -- no --> R1
+  T -- yes --> OC{canOfficerAssign: officer in group, target and new rank below officer?}
+  OC -- no --> R1
+  OC -- yes --> C{canBotAssign: rank allowed, bot rank higher?}
   C -- no --> R1[refuse with reason]
   C -- yes --> D[set rank in chosen group]
   D --> E{group = EF?}
@@ -267,6 +273,16 @@ flowchart TD
 
 - `canBotAssign(botRank, targetRank, newRank)`: `newRank` ∉ {0, 255}, `newRank < botRank`, `targetRank ≠ 0`,
   `targetRank < botRank`.
+- `canOfficerAssign(officerRank, targetRank, newRank, officerRankName)` (R3.23–3.28): `officerRank ≠ 0`,
+  `targetRank < officerRank`, `newRank < officerRank`; refusal text names the officer's rank. Applies to
+  Discord Administrators too. Both rules live in `services/groupAccess.ts` (pure).
+- `SetRankInput = { robloxUserId, officerRobloxUserId, groupKey, newRank, syncCorps }`. The service reads the
+  officer's rank in the chosen group live via `getRankInGroup` (noblox rank cache is off; no bot cache), and
+  checks in this order: target not member (R3.4) → officer ceiling → bot limits → already holds rank (R3.7). The
+  Corps sync keeps only `canBotAssign` (R3.29). Same Roblox account as officer and target → refused by R3.25.
+- `/rank` resolves the officer through the shared Bloxlink lookup after deferring and refuses with
+  `MESSAGES.officerNotLinked` / `officerBloxlinkError` on failure. Every refusal logs
+  `[rank] <iso> refused officer=<discordId> target=<robloxId|-> group=<key> rank=<n> reason=<why>` (R3.30).
 - `createRankService(deps).setRankWithSync(input)` returns
   `{ main: RankOutcome; corps: CorpsSyncOutcome } | { refused: string }`, with
   `CorpsSyncOutcome = off | no_rule | not_member | unchanged | changed | failed`. A Corps failure never undoes EF.
