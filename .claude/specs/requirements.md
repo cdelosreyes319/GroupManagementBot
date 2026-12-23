@@ -159,6 +159,30 @@ rank people twice.
     system SHALL refuse before making any Roblox or Discord change and say that officers cannot change their
     own rank, so that no one can self-promote or self-demote. (Alt accounts are out of scope for the bot and
     must be handled organisationally through vetting.)
+23. WHEN an officer runs `/rank` THEN the system SHALL resolve the officer's own Roblox account and read the
+    officer's current rank in the chosen group from Roblox at the time of the command (not from a rank cache),
+    so that a demoted officer loses authority immediately.
+24. IF the requested rank is equal to or higher than the officer's own rank in the chosen group THEN the system
+    SHALL refuse, make no Roblox or Discord change, and say that they can only give ranks below their own,
+    naming their own rank in that group.
+25. IF the target's current rank in the chosen group is equal to or higher than the officer's own rank THEN the
+    system SHALL refuse and make no Roblox or Discord change, so that no officer can demote or re-rank a peer or
+    a superior.
+26. IF the officer's Discord account is not linked in Bloxlink, or the Bloxlink lookup fails or times out, THEN
+    the system SHALL refuse with wording about the officer's own account and make no change (fail closed).
+27. IF the officer is not a member of the chosen group (rank 0) THEN the system SHALL refuse and make no change.
+28. WHEN the officer holds the Discord Administrator permission THEN criteria 23–27 SHALL still apply; R8.4
+    grants access to the command, not authority over ranks.
+29. WHEN an EF rank change is allowed under criteria 23–25 THEN the Corps sync (criteria 8–11) and Discord
+    rank-role sync (criteria 17–21) SHALL run without a separate check against the officer's Corps rank.
+30. WHEN a `/rank` attempt is refused (criteria 4–6 and 24–27) THEN the system SHOULD write one console line
+    with the officer's Discord ID, the target's Roblox ID (or `-` if not yet resolved), the group, the requested
+    rank number and the reason, containing no secrets.
+31. WHEN `/rank` refuses under criteria 24–27 THEN the reply SHALL be ephemeral and SHALL NOT mention anyone.
+
+    *Note:* the bot limits (criteria 5–6), the self-rank block (criterion 22) and the officer ceiling
+    (criteria 24–25) all apply; the effective ceiling is the lower of the bot's rank and the officer's rank.
+    Passing the permission check (criterion 16) is necessary but no longer sufficient to rank someone.
 
 ### Requirement 4: Event notice DMs to a role, with confirmation
 

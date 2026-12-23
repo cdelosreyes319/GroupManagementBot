@@ -3,7 +3,8 @@
 //   rank (autocomplete of that group's rank names), sync-corps (optional, default on)
 // Access: configurable
 // What it does: sets a member's rank in one managed group; from Empire Français
-// it also updates the Corps rank via the Rank Sync Table.
+// it also updates the Corps rank via the Rank Sync Table. Officers may only give
+// ranks below their own Roblox rank, to members below them (admins included).
 import {
   SlashCommandBuilder,
   MessageFlags,
@@ -152,6 +153,20 @@ function corpsLine(outcome: CorpsSyncOutcome): string {
   }
 }
 
+// Writes one console line for a refused /rank attempt (R3.30). No secrets.
+function logRefusal(
+  officerDiscordId: string,
+  targetRobloxId: number | null,
+  groupKey: string,
+  rank: number,
+  reason: string,
+): void {
+  const target = targetRobloxId === null ? "-" : String(targetRobloxId);
+  console.log(
+    `[rank] ${new Date().toISOString()} refused officer=${officerDiscordId} target=${target} group=${groupKey} rank=${rank} reason=${reason}`,
+  );
+}
+
 export async function execute(interaction: ChatInputCommandInteraction): Promise<void> {
   const user = interaction.options.getUser("user", true);
   const groupKey = interaction.options.getString("group", true) as "main" | "corps";
@@ -177,6 +192,17 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
 
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
+  // Resolve the officer's own Roblox account: their rank caps what they may give.
+  // Fail closed if it cannot be resolved, Discord admins included.
+  const officerLookup = await getAccountLookup()(interaction.user.id);
+  if (!officerLookup.ok) {
+    const text =
+      officerLookup.reason === "not_linked" ? MESSAGES.officerNotLinked : MESSAGES.officerBloxlinkError;
+    await interaction.editReply({ embeds: [warnEmbed("Could not check your rank", text)] });
+    logRefusal(interaction.user.id, null, groupKey, rankValue, `officer lookup ${officerLookup.reason}`);
+    return;
+  }
+
   const lookup = await getAccountLookup()(user.id);
   if (!lookup.ok) {
     const text = lookup.reason === "not_linked" ? MESSAGES.notLinked : MESSAGES.bloxlinkError;
@@ -189,6 +215,7 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
 
   const result = await getRankService().setRankWithSync({
     robloxUserId: account.userId,
+    officerRobloxUserId: officerLookup.account.userId,
     groupKey,
     newRank: rankValue,
     syncCorps,
@@ -196,6 +223,7 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
 
   if ("refused" in result) {
     await interaction.editReply({ embeds: [warnEmbed("Rank not changed", result.refused)] });
+    logRefusal(interaction.user.id, account.userId, groupKey, rankValue, result.refused);
     return;
   }
 

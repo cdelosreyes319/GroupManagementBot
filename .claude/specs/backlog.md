@@ -35,7 +35,7 @@ Decide whether it is worth it; otherwise retire the idea.
 | `src/services/eventDmService.ts` | ~230 | grew with `claimSend`/`cancel`/`releaseClaim` (B-15); the per-officer rate limiter (`recordSendAndCheck`) is a clean seam to split out |
 | `src/commands/statssource.ts` | ~400 | Kiro task 13.5 said to split `field-*` into `statssourceFields.ts` past ~200 lines; not done |
 | `src/interactions/router.ts` | ~275 | |
-| `src/commands/rankuser.ts` | ~230 | also contains Discord role application (see B-4) |
+| `src/commands/rankuser.ts` | ~260 | also contains Discord role application (see B-4) |
 
 Split along existing seams; behaviour unchanged; no new tests needed beyond keeping the suite green.
 
@@ -91,6 +91,19 @@ Keep the per-answer cap and "+N more" within the 1024-character field limit.
 
 `init.ts` still exposes the Discord server ID as `groups.DISCORD_CORPS_ID` (kept for `main.test.ts`).
 `config/constants.ts` has `DISCORD_SERVER_ID`. If B-5 removes the test, consolidate on `DISCORD_SERVER_ID`.
+
+### B-23 · P3 · Command replies don't set `allowedMentions` (non-negotiable 3)
+
+No `reply`/`editReply` in `src/commands/` passes `allowedMentions: { parse: [] }` (e.g. `rankuser.ts`); it only
+appears in `commandLogger.ts` and the event-DM interactions. Low risk today because replies are embed-only and
+embeds never ping, but it breaks the letter of the rule. Option: a small reply helper that always sets it.
+Found during `rank-officer-ceiling` (2026-12-23).
+
+### B-24 · P3 · `/rank` command wiring is untested
+
+The officer lookup failure paths (R3.26), admin non-exemption (R3.28), refusal log line (R3.30) and ephemeral
+refusals (R3.31) are verified only by reading the code; the rule itself is tested in `groupAccess.test.ts` and
+`rankService.test.ts`. Pairs naturally with B-4 (move glue into a testable service).
 
 ## Resolved
 
