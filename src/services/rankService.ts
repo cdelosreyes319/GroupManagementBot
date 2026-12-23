@@ -6,7 +6,7 @@ import { MANAGED_GROUPS, LIMITS } from "../config/constants";
 import { RANK_SYNC_RULES } from "../config/rankSync";
 import type { GroupRole } from "../api/roblox";
 import { TTLCache } from "../utils/ttlCache";
-import { canBotAssign } from "./groupAccess";
+import { canBotAssign, canOfficerAssign } from "./groupAccess";
 import { findSyncRule } from "./rankSyncService";
 import { normaliseName } from "../utils/text";
 
@@ -30,9 +30,10 @@ export type SetRankResult =
   | { refused: string }
   | { main: RankOutcome; corps: CorpsSyncOutcome };
 
-// What the caller wants: who, which group, which new rank, and whether to sync.
+// What the caller wants: who, by whom, which group, which new rank, and whether to sync.
 export type SetRankInput = {
   robloxUserId: number;
+  officerRobloxUserId: number; // the officer running /rank; caps which ranks they may give
   groupKey: "main" | "corps";
   newRank: number;
   syncCorps: boolean;
@@ -66,17 +67,29 @@ export function createRankService(deps: RankServiceDeps) {
     return list.find((role) => role.rank === rank)?.name ?? "Unknown";
   }
 
-  // Sets a rank in one group after all the safety checks, then syncs the Corps
-  // rank if the change was in Empire Français and syncCorps is on.
+  // Sets a rank in one group after all the safety checks (officer ceiling, then
+  // bot limits), then syncs the Corps rank if the change was in Empire Français
+  // and syncCorps is on.
   async function setRankWithSync(input: SetRankInput): Promise<SetRankResult> {
     const group = input.groupKey === "main" ? EF : CORPS;
     const groupRoles = await roles(group.id);
 
     const botRank = await deps.getRankInGroup(group.id, deps.getBotUserId());
     const targetRank = await deps.getRankInGroup(group.id, input.robloxUserId);
+    // Read live every time (no cache) so a demoted officer loses authority at once.
+    const officerRank = await deps.getRankInGroup(group.id, input.officerRobloxUserId);
 
     if (targetRank === 0) {
       return { refused: "That member is not in the group. Use /accept first." };
+    }
+    const officerAllowed = canOfficerAssign(
+      officerRank,
+      targetRank,
+      input.newRank,
+      roleName(groupRoles, officerRank),
+    );
+    if (!officerAllowed.ok) {
+      return { refused: officerAllowed.why };
     }
     const allowed = canBotAssign(botRank, targetRank, input.newRank);
     if (!allowed.ok) {
